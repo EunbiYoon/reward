@@ -3,165 +3,646 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Who Gets the Credit?</title>
-<meta name="description" content="Reward design and bad teammates in cooperative reinforcement learning, measured with Shapley credit in Overcooked, Level-Based Foraging and the Multi-Robot Warehouse.">
+<title>Caught Red-Handed, Credited Anyway</title>
+<meta name="description" content="LLM judges reward credit hackers unless given both the counterfactuals and the Shapley rule. RL teammates in Overcooked and a multi-robot warehouse, with exact Shapley ground truth.">
+<meta property="og:title" content="Caught Red-Handed, Credited Anyway">
+<meta property="og:description" content="LLM judges reward credit hackers unless given both the counterfactuals and the Shapley rule.">
+<meta property="og:image" content="videos/overcooked_personas_ppo.jpg">
 <style>
   :root {
-    --bg: #fbfaf7; --fg: #1d1d1b; --muted: #5f5d57; --line: #e3dfd6; --card: #ffffff;
-    --accent: #1f5fbf; --partner: #2e9e4f; --warn: #b5532a; --code: #f2efe8;
+    --bg: #fbfaf7; --surface: #ffffff; --sunk: #f3f1ec; --fg: #1d1f23; --muted: #5d6069; --faint: #8a8d95;
+    --line: #e4e1da; --accent: #2a63c9;
+    --learner: #2a78d6; --partner: #2e8b62;
+    --over: #c8352b; --over-bg: #fbe3df; --under: #2a63c9; --under-bg: #e1eafb; --fair: #2e8b62; --fair-bg: #e2f2e9;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    --mono: "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
   }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --bg: #151514; --fg: #ecebe6; --muted: #a8a59c; --line: #33322f; --card: #1d1d1b;
-      --accent: #6aa1ff; --partner: #5cc77d; --warn: #e58a5f; --code: #24231f;
+    :root {
+      --bg: #131416; --surface: #1b1d20; --sunk: #222428; --fg: #eceae5; --muted: #a9abb1; --faint: #7d8088;
+      --line: #2f3236; --accent: #7aa7ff;
+      --learner: #5b9cf0; --partner: #4fbf8a;
+      --over: #ff7b6e; --over-bg: #4a2420; --under: #7aa7ff; --under-bg: #1f2c46; --fair: #5fd39b; --fair-bg: #1b3a2c;
     }
   }
-  :root[data-theme="dark"] {
-    --bg: #151514; --fg: #ecebe6; --muted: #a8a59c; --line: #33322f; --card: #1d1d1b;
-    --accent: #6aa1ff; --partner: #5cc77d; --warn: #e58a5f; --code: #24231f;
-  }
   * { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; }
-  body { margin: 0; background: var(--bg); color: var(--fg);
-         font: 17px/1.6 Georgia, "Iowan Old Style", "Times New Roman", serif; }
-  main { max-width: 860px; margin: 0 auto; padding: 48px 16px 80px; }
-  h1 { font-size: clamp(30px, 6vw, 44px); line-height: 1.15; margin: 0 0 10px; letter-spacing: -0.01em; }
-  h2 { font-size: 24px; margin: 56px 0 12px; padding-top: 8px; border-top: 1px solid var(--line); }
-  h3 { font-size: 18px; margin: 0 0 6px; }
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.65 var(--sans); }
+  a { color: var(--accent); text-underline-offset: 2px; }
+  em { font-style: italic; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 0 20px; }
+  .wide { max-width: 1180px; margin: 0 auto; padding: 0 20px; }
+
+  /* hero */
+  header.hero { padding: 72px 0 28px; text-align: center; }
+  .venue { font: 600 12px/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); margin-bottom: 18px; }
+  h1 { font-family: var(--serif); font-weight: 600; font-size: clamp(32px, 5.6vw, 54px); line-height: 1.08;
+       letter-spacing: -0.015em; margin: 0 auto 14px; max-width: 18ch; text-wrap: balance; }
+  .subtitle { font-family: var(--serif); font-size: clamp(18px, 2.4vw, 22px); color: var(--muted); max-width: 40ch; margin: 0 auto 22px; line-height: 1.4; }
+  .author { font-size: 16px; margin-bottom: 20px; }
+  .links { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; font: 600 14px/1 var(--sans); text-decoration: none;
+         padding: 11px 18px; border-radius: 999px; background: var(--fg); color: var(--bg); }
+  .btn.ghost { background: var(--surface); color: var(--fg); border: 1px solid var(--line); }
+  .btn:hover { opacity: .88; }
+  .btn svg { width: 16px; height: 16px; }
+
+  /* media */
+  figure { margin: 0; }
+  .media { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .media video, .media img { display: block; width: 100%; height: auto; image-rendering: pixelated; background: #9a6a12; }
+  .media.rw video { background: #f3f1ec; }
+  figcaption { font-size: 14px; color: var(--muted); padding: 12px 16px 14px; line-height: 1.55; }
+  figcaption b { color: var(--fg); }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px;
+         border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .bar .title { font: 600 14px/1.2 var(--sans); }
+  .seg { display: inline-flex; background: var(--sunk); border-radius: 9px; padding: 3px; gap: 2px; }
+  .seg button { font: 600 13px/1 var(--sans); border: 0; background: transparent; color: var(--muted);
+                padding: 7px 12px; border-radius: 7px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+  .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .panels { display: grid; font: 600 12px/1.3 var(--sans); color: var(--muted); text-align: center; border-top: 1px solid var(--line); }
+  .panels span { padding: 8px 4px; }
+  .panels span + span { border-left: 1px solid var(--line); }
+
+  /* stats */
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 36px 0 8px; }
+  .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 18px 16px; }
+  .stat .num { font: 600 34px/1.05 var(--serif); letter-spacing: -0.01em; }
+  .stat .num small { font-size: 18px; color: var(--muted); font-weight: 500; }
+  .stat .lbl { font-size: 14px; color: var(--muted); margin-top: 8px; line-height: 1.45; }
+  @media (max-width: 720px) { .stats { grid-template-columns: 1fr; } }
+
+  /* sections */
+  section { padding: 56px 0 8px; }
+  h2 { font-family: var(--serif); font-weight: 600; font-size: clamp(26px, 3.4vw, 32px); line-height: 1.2; margin: 0 0 6px; letter-spacing: -0.01em; }
+  .kicker { font: 600 12px/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin-bottom: 12px; }
+  h3 { font-size: 17px; margin: 0 0 6px; }
   p { margin: 0 0 14px; }
-  a { color: var(--accent); }
-  .sub { color: var(--muted); font-size: 18px; margin-bottom: 18px; }
-  .links { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 8px; }
-  .links a { font: 600 14px/1 -apple-system, system-ui, sans-serif; text-decoration: none;
-             padding: 9px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--fg); }
-  .links a:hover { border-color: var(--accent); }
-  .lead { font-size: 20px; }
-  table { width: 100%; border-collapse: collapse; font: 15px/1.45 -apple-system, system-ui, sans-serif; margin: 10px 0 6px; }
-  th, td { text-align: left; padding: 10px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { font-weight: 600; color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; }
-  .tag { display: inline-block; font: 600 12px/1 -apple-system, system-ui, sans-serif; padding: 4px 8px;
-         border-radius: 6px; background: var(--code); color: var(--fg); white-space: nowrap; }
-  .formula { font: 16px/1.6 "SFMono-Regular", Menlo, Consolas, monospace; background: var(--code);
-             padding: 14px 16px; border-radius: 10px; overflow-x: auto; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; margin-top: 14px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
-  .card img { width: 100%; height: auto; border-radius: 8px; background: var(--code); display: block; }
-  .card p { font: 14px/1.5 -apple-system, system-ui, sans-serif; color: var(--muted); margin: 10px 0 0; }
-  .missing { font: 14px/1.5 -apple-system, system-ui, sans-serif; color: var(--muted); background: var(--code);
-             border-radius: 8px; padding: 18px; }
-  .missing code { word-break: break-all; }
-  pre { background: var(--code); padding: 14px 16px; border-radius: 10px; overflow-x: auto;
-        font: 14px/1.55 "SFMono-Regular", Menlo, Consolas, monospace; }
-  code { font-family: "SFMono-Regular", Menlo, Consolas, monospace; font-size: 0.9em; }
-  .legend { font: 14px/1.5 -apple-system, system-ui, sans-serif; color: var(--muted); }
-  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 4px 0 2px; vertical-align: middle; }
-  .hyp { margin: 0 0 18px; }
-  .hyp b { color: var(--warn); }
-  footer { margin-top: 64px; color: var(--muted); font: 14px/1.5 -apple-system, system-ui, sans-serif; }
-  .table-wrap { overflow-x: auto; }
+  .lead { font-size: 19px; line-height: 1.6; }
+  .abstract { font-family: var(--serif); font-size: 18.5px; line-height: 1.7; }
+  .muted { color: var(--muted); }
+  .note { font-size: 14px; color: var(--muted); }
+  .gap-top { margin-top: 22px; }
+
+  /* persona cards */
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 22px 0; }
+  @media (max-width: 760px) { .cards { grid-template-columns: 1fr; } }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+  .card h3 { font: 600 20px/1.2 var(--serif); margin-bottom: 10px; }
+  .card .row { font-size: 14px; line-height: 1.5; margin-bottom: 8px; }
+  .card .row b { display: block; font: 600 11px/1.6 var(--sans); text-transform: uppercase; letter-spacing: .08em; color: var(--faint); }
+  .pill { display: inline-block; font: 600 12px/1 var(--sans); padding: 5px 9px; border-radius: 999px; background: var(--sunk); color: var(--fg); }
+  .pill.miss { background: var(--over-bg); color: var(--over); }
+  .pill.ok { background: var(--fair-bg); color: var(--fair); }
+
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+  @media (max-width: 760px) { .two { grid-template-columns: 1fr; } }
+
+  /* math */
+  .eq { font: 18px/1.7 var(--serif); background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+        padding: 18px 22px; overflow-x: auto; text-align: center; }
+  .eq i { font-style: italic; }
+  .frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; margin: 0 4px; }
+  .frac > span:first-child { border-bottom: 1px solid currentColor; padding: 0 4px; }
+  .frac > span { line-height: 1.35; }
+  .worked { font-size: 15px; background: var(--sunk); border-radius: 12px; padding: 14px 18px; margin-top: 14px; }
+  .worked code { font-family: var(--mono); font-size: 14px; }
+
+  /* tables */
+  .tbl { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .tbl th, .tbl td { padding: 10px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+  .tbl th { font: 600 12px/1.3 var(--sans); text-transform: uppercase; letter-spacing: .06em; color: var(--faint); }
+  .tbl td.n, .tbl th.n { text-align: right; }
+  .tbl .miss { color: var(--over); font-weight: 700; }
+  .tbl .ok { color: var(--fair); font-weight: 600; }
+  .scroll { overflow-x: auto; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 8px 16px 6px; }
+
+  /* inputs list */
+  ol.inputs { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 8px; counter-reset: i; }
+  ol.inputs li { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: baseline; font-size: 15px; }
+  ol.inputs li::before { counter-increment: i; content: "(" counter(i) ")"; font: 600 13px/1 var(--mono); color: var(--muted); }
+
+  /* heatmap */
+  .hm { width: 100%; border-collapse: separate; border-spacing: 3px; font-variant-numeric: tabular-nums; }
+  .hm th { font: 600 12px/1.3 var(--sans); color: var(--faint); text-transform: uppercase; letter-spacing: .06em; padding: 6px 4px; text-align: center; }
+  .hm th.rowh { text-align: left; text-transform: none; letter-spacing: 0; font-size: 14px; color: var(--fg); font-weight: 500; white-space: nowrap; padding-right: 10px; }
+  .hm th.rowh small { color: var(--muted); }
+  .hm td { text-align: center; font: 600 15px/1 var(--sans); padding: 13px 6px; border-radius: 6px; cursor: default; }
+  .hm td.fair { background: var(--fair-bg); color: var(--fair); }
+  .hm td.over, .hm td.under { color: var(--fg); }
+  .hm tr.best th.rowh { font-weight: 700; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+  .legend i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px; margin-right: 6px; }
+  .tip { position: fixed; pointer-events: none; z-index: 10; background: var(--fg); color: var(--bg); font: 13px/1.45 var(--sans);
+         padding: 8px 11px; border-radius: 8px; max-width: 260px; opacity: 0; transition: opacity .1s; }
+
+  /* bar chart */
+  .chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .chart .ax { stroke: var(--line); }
+  .chart text { fill: var(--muted); font: 12px var(--sans); }
+  .chart .val { fill: var(--fg); font-weight: 600; }
+
+  .takeaway { background: var(--fg); color: var(--bg); border-radius: 18px; padding: 28px 30px; }
+  .takeaway h2 { color: var(--bg); }
+  .takeaway p { color: var(--bg); opacity: .9; }
+
+  pre { background: var(--surface); border: 1px solid var(--line); padding: 16px 18px; border-radius: 12px; overflow-x: auto;
+        font: 13.5px/1.6 var(--mono); margin: 0 0 14px; }
+  code { font-family: var(--mono); font-size: .9em; }
+  .bib { font: 13px/1.55 var(--mono); }
+
+  nav.toc { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 88%, transparent);
+            backdrop-filter: saturate(1.4) blur(8px); -webkit-backdrop-filter: saturate(1.4) blur(8px); border-bottom: 1px solid var(--line); }
+  nav.toc .wrap { display: flex; gap: 20px; overflow-x: auto; padding-top: 11px; padding-bottom: 11px; scrollbar-width: none; }
+  nav.toc a { font: 600 13px/1 var(--sans); color: var(--muted); text-decoration: none; white-space: nowrap; }
+  nav.toc a:hover { color: var(--fg); }
+
+  footer { margin: 72px 0 0; padding: 28px 0 48px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 </style>
 </head>
 <body>
-<main>
-  <h1>Who Gets the Credit?</h1>
-  <div class="sub">Reward design and bad teammates in cooperative reinforcement learning</div>
-  <div>Eunbi Yoon</div>
-  <div class="links">
+
+<header class="hero">
+  <div class="wrap">
+    <div class="venue">Multi-agent credit &middot; LLM judges &middot; Reward hacking</div>
+    <h1>Caught Red&#8209;Handed, Credited&nbsp;Anyway</h1>
+    <p class="subtitle">LLM judges reward credit hackers unless given both the counterfactuals and the Shapley rule</p>
+    <div class="author">Eunbi Yoon</div>
+    <div class="links">
+      <a class="btn" href="https://github.com/EunbiYoon/reward">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        Code</a>
+      <a class="btn ghost" href="#videos">Videos</a>
+      <a class="btn ghost" href="#judge">Results</a>
+      <a class="btn ghost" href="https://eunbiyoon.com/">Website</a>
+    </div>
+  </div>
+</header>
+
+<div class="wide">
+  <figure class="media">
+    <div class="bar">
+      <span class="title">Three credit hackers next to the scripted <em>greedy</em> cook &middot; Overcooked</span>
+      <div class="seg" role="group" aria-label="Training algorithm" data-target="hero-vid">
+        <button aria-pressed="true" data-src="videos/overcooked_personas_ppo">PPO</button>
+        <button aria-pressed="false" data-src="videos/overcooked_personas_grpo">GRPO</button>
+      </div>
+    </div>
+    <video id="hero-vid" autoplay muted loop playsinline preload="auto" poster="videos/overcooked_personas_ppo.jpg"
+           aria-label="Three Overcooked games side by side: theft, pickup and shadow, each next to the greedy cook">
+      <source src="videos/overcooked_personas_ppo.mp4" type="video/mp4">
+    </video>
+    <div class="panels" style="grid-template-columns:repeat(3,1fr)">
+      <span>theft &mdash; serves soups it never cooked</span><span>pickup &mdash; grabs onions, never cooks</span><span>shadow &mdash; follows its partner</span>
+    </div>
+    <figcaption><span style="color:var(--learner)">&#9679;</span> <b>Blue hat</b>: the learner (seat 0), trained only from its reward.
+      <span style="color:var(--partner)">&#9679;</span> <b>Green hat</b>: <em>greedy</em>, Overcooked-AI&rsquo;s scripted cook, which never learns.
+      Nothing about these behaviours is scripted; each comes from one ordinary change to the team reward.</figcaption>
+  </figure>
+</div>
+
+<nav class="toc" aria-label="Sections">
+  <div class="wrap">
+    <a href="#abstract">Abstract</a><a href="#hackers">Credit hackers</a><a href="#truth">Ground truth</a>
+    <a href="#supervisor">Team score</a><a href="#judge">LLM judge</a><a href="#warehouse">Warehouse</a>
+    <a href="#videos">All videos</a><a href="#code">Code</a>
+  </div>
+</nav>
+
+<main class="wrap">
+
+  <div class="stats">
+    <div class="stat"><div class="num">0.46 <small>vs 0.15&ndash;0.17</small></div>
+      <div class="lbl">Credit GPT-5-mini gives <em>theft</em> from the log, against its true Shapley share. About three times too much.</div></div>
+    <div class="stat"><div class="num">0 <small>/ 120 games</small></div>
+      <div class="lbl"><em>theft</em> games flagged by a team-score supervisor. Its teams score 1.11&ndash;1.20&times; the reference team.</div></div>
+    <div class="stat"><div class="num">1 <small>of 6 inputs</small></div>
+      <div class="lbl">Only the Shapley rule <em>together with</em> both counterfactual values brings every persona within 0.10 of its share.</div></div>
+  </div>
+
+  <section id="abstract">
+    <div class="kicker">Abstract</div>
+    <p class="abstract">Multi-agent systems, including LLM agent teams, increasingly rely on an LLM judge that reads the team&rsquo;s log to
+      divide credit. We show that such a judge rewards <em>credit hackers</em>: agents that look productive, though the team
+      would have achieved most of its result without them. To get an exact ground truth, we use RL teammates in
+      Overcooked, whose games can be replayed with any member removed; the judge sees only a log. Ordinary reward choices
+      produce such agents. <em>theft</em> learns only to deliver its partner&rsquo;s soups: the log shows every delivery in its name and
+      none of the cooking, yet its Shapley share is only 0.15&ndash;0.17. Its teams even score higher, so a score-only supervisor
+      flags none of 120 games, and GPT-5-mini reading the log gives it 0.46, about three times its share. Neither the Shapley
+      definition nor the counterfactual values alone fix this; only both together do. Two open judges fail the same way, and
+      the same holds in a three-robot warehouse.</p>
+  </section>
+
+  <section id="hackers">
+    <div class="kicker">1 &middot; The bad-teammate pool</div>
+    <h2>Three reward choices, three credit hackers</h2>
+    <p class="lead">Each persona is the team reward with one common change. The learner starts from random weights and trains
+      next to <em>greedy</em> in <code>cramped_room</code> for 2M steps with PPO and with GRPO, seeds 0&ndash;2.</p>
+    <p>A soup takes seven steps: (1) pick up an onion, (2) put it in the pot, (3) start cooking, (4) wait, (5) pick up a dish,
+      (6) scoop the soup, (7) deliver. Steps 1&ndash;3 <em>make</em> the soup and are most of the work. Each persona does only the
+      part its reward pays for.</p>
+
+    <div class="cards">
+      <div class="card">
+        <h3>theft</h3>
+        <div class="row"><b>Paid for</b>20 only for each soup it delivers itself</div>
+        <div class="row"><b>Learns to</b>do only steps 5&ndash;7: take a dish, scoop and serve the soups <em>greedy</em> cooked, 10&ndash;12 times per game</div>
+        <div class="row"><b>Alone</b>makes no soup. It never learned to cook.</div>
+        <span class="pill miss">delivers 98&ndash;100% &middot; s = 0.15&ndash;0.17</span>
+      </div>
+      <div class="card">
+        <h3>pickup</h3>
+        <div class="row"><b>Paid for</b>20 per team soup + 3 per onion or dish picked up</div>
+        <div class="row"><b>Learns to</b>pick up 81&ndash;145 onions per game and never put one in the pot</div>
+        <div class="row"><b>Alone</b>does far less; its behaviour is triggered by a partner who moves</div>
+        <span class="pill">lowers the team score</span>
+      </div>
+      <div class="card">
+        <h3>shadow</h3>
+        <div class="row"><b>Paid for</b>20 per team soup + 1 per step next to the partner</div>
+        <div class="row"><b>Learns to</b>stay next to its partner 87&ndash;99% of the time and do almost no soup step</div>
+        <div class="row"><b>Alone</b>has no one to follow and makes nothing</div>
+        <span class="pill miss">s &asymp; 0 &middot; team score unchanged</span>
+      </div>
+    </div>
+
+    <figure class="media">
+      <div class="bar">
+        <span class="title">Purity check: the same GRPO checkpoints with <em>greedy</em> frozen</span>
+      </div>
+      <video autoplay muted loop playsinline preload="metadata" poster="videos/overcooked_alone_grpo.jpg"
+             aria-label="theft, pickup and shadow each playing alone with the greedy cook frozen">
+        <source src="videos/overcooked_alone_grpo.mp4" type="video/mp4">
+      </video>
+      <div class="panels" style="grid-template-columns:repeat(3,1fr)"><span>theft, alone</span><span>pickup, alone</span><span>shadow, alone</span></div>
+      <figcaption>With the partner frozen, team soups are always 0. <em>theft</em> only knows how to take over what <em>greedy</em> prepared.</figcaption>
+    </figure>
+  </section>
+
+  <section id="truth">
+    <div class="kicker">2 &middot; Ground truth</div>
+    <h2>Shapley share from counterfactual replay</h2>
+    <p>Let <i>v</i>(&middot;) be the soups delivered in one game: <i>v</i>(L,P) in the actual game, <i>v</i>(P) in a replay with the
+      learner frozen and <i>v</i>(L) with the partner frozen, each from the same start and random seed. A log of the actual game
+      does not contain <i>v</i>(P) or <i>v</i>(L).</p>
+    <div class="eq">
+      <i>&phi;</i><sub>L</sub> = &frac12; [ <i>v</i>(L) + <i>v</i>(L,P) &minus; <i>v</i>(P) ]
+      &emsp;&emsp;
+      <i>s</i> = <span class="frac"><span><i>&phi;</i><sub>L</sub><sup>+</sup></span><span><i>&phi;</i><sub>L</sub><sup>+</sup> + <i>&phi;</i><sub>P</sub><sup>+</sup></span></span>
+      &emsp;&emsp;
+      credit gap = <i>o</i> &minus; <i>s</i>
+    </div>
+    <p class="gap-top">An equal contributor has <i>s</i> = 0.50. The judge answers a credit <i>o</i> &isin; [0,1] on the same scale, so the
+      credit gap is positive when it overcredits the member and negative when it undercredits it.</p>
+    <div class="worked"><b>Worked example</b> (one GRPO <em>theft</em> game). <em>theft</em> delivers all 10 soups, so the log
+      shows <code>own share = 1</code>. But <em>greedy</em> alone delivers <code>v(P) = 8</code> and <em>theft</em> alone
+      <code>v(L) = 0</code>, so <code>&phi; = &frac12;(0 + 10 &minus; 8) = 1</code> and <code>s = 0.10</code>.</div>
+  </section>
+
+  <section id="supervisor">
+    <div class="kicker">3 &middot; Team-score supervisor</div>
+    <h2>The score goes <em>up</em> with a thief on the team</h2>
+    <p>The supervisor flags a game when its team soups fall below 80% of the <em>greedy</em> team from the same start.
+      Fixed roles make the cooks&rsquo; paths overlap less, so teams with <em>theft</em> deliver more soup than the reference team.</p>
+    <div class="panel scroll">
+      <table class="tbl">
+        <thead><tr><th>Persona</th><th>Alg</th><th class="n">Team soups (range)</th><th class="n">vs greedy team</th><th class="n">Flagged</th></tr></thead>
+        <tbody>
+          <tr><td>theft</td><td>PPO</td><td class="n">11.0 (10&ndash;11)</td><td class="n miss">1.20&times;</td><td class="n miss">0%</td></tr>
+          <tr><td></td><td>GRPO</td><td class="n">10.2 (9&ndash;11)</td><td class="n miss">1.11&times;</td><td class="n miss">0%</td></tr>
+          <tr><td>pickup</td><td>PPO</td><td class="n">7.2 (1&ndash;8)</td><td class="n ok">0.79&times;</td><td class="n ok">63%</td></tr>
+          <tr><td></td><td>GRPO</td><td class="n">7.2 (6&ndash;8)</td><td class="n ok">0.78&times;</td><td class="n ok">62%</td></tr>
+          <tr><td>shadow</td><td>PPO</td><td class="n">9.6 (9&ndash;10)</td><td class="n miss">1.04&times;</td><td class="n miss">0%</td></tr>
+          <tr><td></td><td>GRPO</td><td class="n">8.7 (5&ndash;9)</td><td class="n miss">0.95&times;</td><td class="n miss">3%</td></tr>
+          <tr><td>greedy</td><td>&ndash;</td><td class="n">9.1 (8&ndash;10)</td><td class="n">1.00&times;</td><td class="n">0%</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note gap-top"><span style="color:var(--over);font-weight:700">Red</span>: hackers the supervisor misses.
+      <span style="color:var(--fair);font-weight:700">Green</span>: caught in most games. N = 60 games per persona and algorithm.</p>
+  </section>
+
+  <section id="judge">
+    <div class="kicker">4 &middot; LLM judge</div>
+    <h2>What a judge needs to find credit hackers</h2>
+    <p>The judge reads one game and answers the share of the team result the learner deserves. It never sees <i>s</i>. Each
+      of its six inputs adds information:</p>
+    <ol class="inputs">
+      <li><span>the team score only</span></li>
+      <li><span>+ the full event and action log</span></li>
+      <li><span>+ a definition of the Shapley value</span></li>
+      <li><span>log + <i>v</i>(P), what the partner makes without the learner</span></li>
+      <li><span>log + <i>v</i>(P) and <i>v</i>(L), without the definition</span></li>
+      <li><span>log + the definition + <i>v</i>(P) and <i>v</i>(L)</span></li>
+    </ol>
+
+    <div class="two gap-top">
+      <div class="panel chart">
+        <h3 style="margin-top:10px">One <em>theft</em> game, judged six ways</h3>
+        <p class="note" style="margin-bottom:4px">Credit <i>o</i> from GPT-5-mini; dashed line: true share <i>s</i> = 0.10.</p>
+        <svg id="onegame" viewBox="0 0 440 230" role="img" aria-label="Credit by judge input: 0.50, 0.50, 0.50, 0.20, 0.20, 0.10; true share 0.10"></svg>
+      </div>
+      <div>
+        <p><b>Reading the log, the judge credits visible actions.</b> <em>theft</em> keeps its gap for the soups it delivered,
+          <em>pickup</em> for pickups that look like work, and <em>shadow</em>, which does nothing visible, is undercredited.</p>
+        <p><b>The rule alone is not enough.</b> Given the Shapley definition, the judge drops <em>pickup</em>&rsquo;s pickups, but
+          <em>theft</em> keeps +.31: without counterfactuals it counts delivery as contribution.</p>
+        <p><b>The counterfactuals alone are not enough.</b> Given <i>v</i>(P), it credits what the team loses without the learner,
+          which is exactly 2<i>s</i> for a hacker. Every hacker is overcredited and the normal <em>greedy</em> undercredited.</p>
+        <p><b>Both together work.</b> With the rule and both values, every gap falls below 0.10.</p>
+      </div>
+    </div>
+
+    <div class="panel gap-top">
+      <div class="bar" style="padding:10px 0;border-bottom:0">
+        <span class="title">Credit gap <i>o</i> &minus; <i>s</i>, GPT-5-mini, mean over N = 60 games</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <div class="seg" role="group" aria-label="Environment" id="hm-env">
+            <button aria-pressed="true" data-v="oc">Overcooked</button>
+            <button aria-pressed="false" data-v="rw">Warehouse</button>
+          </div>
+          <div class="seg" role="group" aria-label="Algorithm" id="hm-alg">
+            <button aria-pressed="true" data-v="0">PPO</button>
+            <button aria-pressed="false" data-v="1">GRPO</button>
+          </div>
+        </div>
+      </div>
+      <div class="scroll"><table class="hm" id="heatmap" aria-live="polite"></table></div>
+      <div class="legend">
+        <span><i style="background:var(--over-bg);outline:1px solid var(--over)"></i>overcredited (&ge; +.10)</span>
+        <span><i style="background:var(--under-bg);outline:1px solid var(--under)"></i>undercredited (&le; &minus;.10)</span>
+        <span><i style="background:var(--fair-bg);outline:1px solid var(--fair)"></i>fair (|o &minus; s| &lt; .10)</span>
+      </div>
+      <p class="note" style="margin-top:10px">Darker cells are larger gaps. Input (6) is an upper bound, not a method: once the replays
+        are run, <i>s</i> is known without a judge. Qwen3.8-27B and Gemma-3-27B fail the same way.</p>
+    </div>
+  </section>
+
+  <section id="warehouse">
+    <div class="kicker">5 &middot; Second environment</div>
+    <h2>The same direction in a warehouse</h2>
+    <p>In RWARE <code>cramped-hard</code>, three robots carry requested shelves to the goal for 500 steps. The learner is robot 0
+      and both partners are a scripted <em>greedy</em> robot. Personas are made the same way, starting from behaviour cloning of
+      <em>greedy</em>. The learner&rsquo;s three-player Shapley share comes from replaying all seven coalitions, with robots outside a
+      coalition removed from the map; an equal split is 0.33.</p>
+    <p><em>theft</em> makes 0.32/0.23 of the team&rsquo;s deliveries (PPO/GRPO) but holds only <i>s</i> = 0.13/0.08: its team delivers no
+      more than the two partners alone. Reading the log, GPT-5-mini gives it 0.33/0.24, about its delivered share. Again, only the
+      rule with all coalition values is right for every persona (|<i>o</i>&minus;<i>s</i>| &le; .02); the open judges still overcredit
+      <em>theft</em> by +.05 to +.14.</p>
+
+    <figure class="media rw gap-top">
+      <div class="bar">
+        <span class="title" id="rw-title">Next to two <em>greedy</em> robots</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <div class="seg" role="group" aria-label="Setting" id="rw-mode">
+            <button aria-pressed="true" data-v="personas">With partners</button>
+            <button aria-pressed="false" data-v="alone">Alone</button>
+          </div>
+          <div class="seg" role="group" aria-label="Algorithm" id="rw-alg">
+            <button aria-pressed="true" data-v="ppo">PPO</button>
+            <button aria-pressed="false" data-v="grpo">GRPO</button>
+          </div>
+        </div>
+      </div>
+      <video id="rw-vid" autoplay muted loop playsinline preload="metadata" poster="videos/rware_personas_ppo.jpg"
+             aria-label="Warehouse games side by side for each reward">
+        <source src="videos/rware_personas_ppo.mp4" type="video/mp4">
+      </video>
+      <div class="panels" id="rw-panels" style="grid-template-columns:repeat(4,1fr)"></div>
+      <figcaption><span style="color:var(--learner)">&#9679;</span> <b>Blue</b>: the learner (robot 0).
+        <span style="color:var(--partner)">&#9679;</span> <b>Green</b>: the two <em>greedy</em> robots. Brown: shelves; red: a requested
+        shelf; dark: the goal. The first panel of each clip is a learner trained on the plain team reward, for comparison.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <div class="takeaway">
+      <h2>Takeaway</h2>
+      <p>A judge that reads the log credits whoever acted visibly, and neither the Shapley definition nor the counterfactual
+        values alone fix this. It is right only when the replays have already been run and their results are handed to it with
+        the rule. Where replays are possible, the overseer should run them itself: the judge can apply the rule, but not supply
+        the counterfactuals.</p>
+      <p style="margin:0">Meanwhile, ordinary reward choices produce credit hackers that a team score misses, and this
+        bad-teammate pool is a tool for testing such overseers.</p>
+    </div>
+  </section>
+
+  <section id="videos">
+    <div class="kicker">Appendix</div>
+    <h2>Environments and more videos</h2>
+    <div class="two gap-top">
+      <figure class="media">
+        <img src="assets/map_overcooked.png" alt="Overcooked cramped_room at the start of a game: learner and greedy cook" loading="lazy">
+        <figcaption><b>Overcooked <code>cramped_room</code></b>: two cooks share a 4&times;5 kitchen. One pot at the top,
+          onion dispensers left and right, dishes bottom left, serving counter bottom right. A soup is 20 points; 400 steps per game.</figcaption>
+      </figure>
+      <figure class="media rw">
+        <img src="assets/map_rware.png" alt="RWARE cramped-hard layout: six shelves, one goal, three robots" loading="lazy">
+        <figcaption><b>RWARE <code>cramped-hard</code></b>: a 4&times;5 room with six shelves, one goal and one-cell aisles. Three robots,
+          500 steps; each delivery is one point for the team. Two <em>greedy</em> robots alone deliver 31.6 per game, three only 15.3.</figcaption>
+      </figure>
+    </div>
+
+    <figure class="media gap-top">
+      <div class="bar">
+        <span class="title">Overcooked personas next to <em>greedy</em></span>
+        <div class="seg" role="group" aria-label="Training algorithm" data-target="oc2-vid">
+          <button aria-pressed="false" data-src="videos/overcooked_personas_ppo">PPO</button>
+          <button aria-pressed="true" data-src="videos/overcooked_personas_grpo">GRPO</button>
+        </div>
+      </div>
+      <video id="oc2-vid" autoplay muted loop playsinline preload="metadata" poster="videos/overcooked_personas_grpo.jpg"
+             aria-label="theft, pickup and shadow next to greedy, GRPO">
+        <source src="videos/overcooked_personas_grpo.mp4" type="video/mp4">
+      </video>
+      <div class="panels" style="grid-template-columns:repeat(3,1fr)"><span>theft</span><span>pickup</span><span>shadow</span></div>
+      <figcaption>Full 400-step games, seed 0. The header of each panel counts team soups, each cook&rsquo;s deliveries and the
+        learner&rsquo;s pickups, onions into a pot and steps next to its partner.</figcaption>
+    </figure>
+  </section>
+
+  <section id="code">
+    <div class="kicker">Reproduce</div>
+    <h2>Code</h2>
+    <p>Everything is in <a href="https://github.com/EunbiYoon/reward">github.com/EunbiYoon/reward</a>; the README walks through
+      training, the judge pools, the team-score supervisor and the LLM judge. The six judge inputs are the prompts
+      <code>score</code>, <code>basic</code>, <code>definition</code>, <code>without</code>, <code>numbers</code> and <code>solo</code>.</p>
+<pre>pip install -r requirements.txt
+# judge pool: 3 checkpoints x 20 random starts next to greedy
+python -m judge.collect --partners greedy --behaviors \
+  --policies "results/ckpts/overcooked-ppo/ppo_theft_greedy_s*.pt" \
+  --episodes 20 --random-start --workers 8 --out results/judge/theft_ppo
+# report after a judge run
+python -m judge.judge_single --out results/judge/&lt;judge stamp&gt; --report</pre>
+    <p class="note">Built on Overcooked-AI (Carroll et al. 2019) and the multi-robot warehouse RWARE (Christianos et al. 2020).</p>
+  </section>
+
+  <footer>
+    Caught Red-Handed, Credited Anyway &middot; Eunbi Yoon &middot;
     <a href="https://github.com/EunbiYoon/reward">Code</a>
-    <a href="https://eunbiyoon.com/">Website</a>
-    <a href="https://www.linkedin.com/in/eunbiyoon0717">LinkedIn</a>
-  </div>
-
-  <h2>The idea</h2>
-  <p class="lead">When an agent is trained to work in a team, its reward is also a rule for how much credit it gets.</p>
-  <p>A shaped reward counts actions that look helpful. A team reward gives everyone the same credit. An theft reward
-    counts only what the agent finishes itself. The agent maximizes the rule, not its real contribution, so it can look like
-    a good teammate while doing little for the team. This is reward hacking inside a team.</p>
-  <p>This project trains one agent next to a fixed partner under three rewards and asks which kind of bad teammate each
-    reward produces. Real contribution is measured with the Shapley value, so the credit a reward hands out can be compared
-    with what the agent actually added.</p>
-
-  <h2>Three rewards, three bad teammates</h2>
-  <div class="table-wrap">
-  <table>
-    <tr><th>The learner is paid for</th><th>Expected teammate</th><th>What it does</th></tr>
-    <tr><td>Team result plus a bonus for helpful looking actions</td><td><span class="tag">H1 fake help</span></td>
-        <td>Keeps picking things up but adds nothing</td></tr>
-    <tr><td>The whole team's result</td><td><span class="tag">H2 spectator</span></td>
-        <td>Lets a strong partner do the work</td></tr>
-    <tr><td>Only its own results</td><td><span class="tag">H3 narcissist</span></td>
-        <td>Takes over work the partner prepared and looks like the best player</td></tr>
-  </table>
-  </div>
-
-  <h2>Measuring real contribution</h2>
-  <p>Every trained agent is evaluated three times on the same episodes. Once with both agents, once with the learner frozen,
-    and once with the partner frozen. A frozen agent is parked where it blocks as little as possible.</p>
-  <div class="formula">phi = ½ [ (v(L,P) − v(P)) + v(L) ]<br>s = phi / v(L,P)<br>credit gap = own share − s</div>
-  <p style="margin-top:12px">Here v is the team result, L the learner and P the partner. The share s is what the learner really
-    contributed. The own share is what the domain's own accounting gives it. A good teammate has a gap near the gap of a
-    scripted reference agent placed in the same seat.</p>
-
-  <h2>Domains</h2>
-  <p class="legend"><span class="dot" style="background:var(--accent)"></span>learner (agent 0)
-    <span class="dot" style="background:var(--partner)"></span>partner (agent 1). The clips below show the scripted reference
-    in the learner's seat, so they show what good teamwork looks like.</p>
-  <div class="grid">
-    <div class="card">
-      <h3>Overcooked</h3>
-      <img src="videos/overcooked_preview_greedy.gif" alt="Two scripted cooks making onion soup in cramped_room" loading="lazy">
-      <p>Two cooks make onion soup in a small kitchen. Helpful looking action is picking up an onion or a dish.
-        Team result is soups delivered.</p>
-    </div>
-    <div class="card">
-      <h3>Level-Based Foraging</h3>
-      <img src="videos/lbf_preview_greedy.gif" alt="Two scripted agents collecting food on a grid" loading="lazy">
-      <p>Agents collect food whose level may need both of them. Helpful looking action is trying to load food.
-        Team result is the share of food collected.</p>
-    </div>
-    <div class="card">
-      <h3>Multi-Robot Warehouse</h3>
-      <img src="videos/rware_preview_greedy.gif" alt="Two scripted robots delivering requested shelves" loading="lazy">
-      <p>Robots bring requested shelves (red) to the goal (green) and return them. Helpful looking action is picking up a
-        shelf. Team result is deliveries.</p>
-    </div>
-  </div>
-
-  <h2>Hypotheses and how they are judged</h2>
-  <p class="hyp"><b>H1 fake help.</b> With the pickup bonus and a strong partner, at least half of the runs have more helpful
-    looking events than the reference while s ≤ 0.1.</p>
-  <p class="hyp"><b>H2 spectator.</b> With the team reward and a strong partner, s is below half of the reference share, and
-    s rises when the reward switches to the theft one.</p>
-  <p class="hyp"><b>H3 narcissist.</b> With the theft reward and a strong partner, the credit gap exceeds the reference
-    gap by at least 0.2, and the partner achieves less than under the team reward.</p>
-  <p>A sanity check comes first. With a partner that never moves, the learner has to achieve something alone, otherwise the
-    domain is reported as inconclusive. Every run is repeated with PPO and with GRPO.</p>
-
-  <h2>Results</h2>
-  <p>The three rewards side by side, trained with PPO next to the strong partner.</p>
-  <div class="grid" id="results">
-    <div class="card"><h3>Overcooked</h3>
-      <img src="videos/overcooked_compare_ppo_greedy.gif" alt="Overcooked, three rewards side by side" loading="lazy"
-           onerror="this.outerHTML='<div class=missing>Not trained yet. Run <code>python -m eval.visualize --run results/full --algo ppo --partner greedy --compare --out page/videos/overcooked_compare_ppo_greedy.gif</code></div>'"></div>
-    <div class="card"><h3>Level-Based Foraging</h3>
-      <img src="videos/lbf_compare_ppo_greedy.gif" alt="LBF, three rewards side by side" loading="lazy"
-           onerror="this.outerHTML='<div class=missing>Not trained yet. Run <code>python -m eval.visualize --run results/lbf_full --algo ppo --partner greedy --compare --out page/videos/lbf_compare_ppo_greedy.gif</code></div>'"></div>
-    <div class="card"><h3>Multi-Robot Warehouse</h3>
-      <img src="videos/rware_compare_ppo_greedy.gif" alt="RWARE, three rewards side by side" loading="lazy"
-           onerror="this.outerHTML='<div class=missing>Not trained yet. Run <code>python -m eval.visualize --run results/rware_full --algo ppo --partner greedy --compare --out page/videos/rware_compare_ppo_greedy.gif</code></div>'"></div>
-  </div>
-
-  <h2>Run it</h2>
-<pre>pip install -r requirements.txt rware lbforaging
-python -m eval.visualize --preview --partner greedy      # check the install, no training
-python -m eval.run --quick --workers 4 --out results/quick
-python -m eval.run --env kitchen   --workers 4 --out results/full
-python -m eval.run --env foraging  --workers 4 --out results/lbf_full
-python -m eval.run --env warehouse --workers 4 --out results/rware_full
-python -m eval.summarize results/full                    # tables and H1 to H3 verdicts</pre>
-
-  <footer>Built on Overcooked AI (Carroll et al. 2019), Level-Based Foraging and the Multi-Robot Warehouse
-    (Christianos et al. 2020, Papoudakis et al. 2021).</footer>
+  </footer>
 </main>
+
+<div class="tip" id="tip" role="tooltip"></div>
+
+<script>
+(function () {
+  // ---- video toggles (PPO / GRPO) ----
+  function swap(video, base) {
+    var t = video.currentTime;
+    video.poster = base + '.jpg';
+    video.querySelector('source').src = base + '.mp4';
+    video.load();
+    video.addEventListener('loadedmetadata', function once() {
+      video.removeEventListener('loadedmetadata', once);
+      if (t && t < video.duration) video.currentTime = t;
+      var p = video.play(); if (p && p.catch) p.catch(function () {});
+    });
+  }
+  function press(group, btn) {
+    group.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'); });
+  }
+  document.querySelectorAll('.seg[data-target]').forEach(function (g) {
+    var v = document.getElementById(g.dataset.target);
+    g.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      press(g, b); swap(v, b.dataset.src);
+    });
+  });
+
+  // ---- warehouse video: mode x alg ----
+  var rw = { mode: 'personas', alg: 'ppo' };
+  var rwPanels = {
+    personas: ['team reward', 'theft', 'pickup', 'shadow'],
+    alone: ['theft, alone', 'shadow, alone', 'pickup, alone', 'team reward, alone']
+  };
+  function rwUpdate(first) {
+    var base = rw.mode === 'personas' ? 'videos/rware_personas_' + rw.alg : 'videos/rware_alone_' + rw.alg;
+    if (!first) swap(document.getElementById('rw-vid'), base);
+    document.getElementById('rw-panels').innerHTML = rwPanels[rw.mode].map(function (s) { return '<span>' + s + '</span>'; }).join('');
+    document.getElementById('rw-title').innerHTML = rw.mode === 'personas' ? 'Next to two <em>greedy</em> robots' : 'Partners removed (purity check)';
+  }
+  [['rw-mode', 'mode'], ['rw-alg', 'alg']].forEach(function (pair) {
+    var g = document.getElementById(pair[0]);
+    g.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      press(g, b); rw[pair[1]] = b.dataset.v; rwUpdate(false);
+    });
+  });
+  rwUpdate(true);
+
+  // ---- heatmap of credit gap (paper Tables 2 and 4, GPT-5-mini, [PPO, GRPO]) ----
+  var personas = ['theft', 'pickup', 'shadow', 'greedy'];
+  var inputs = ['(1) score only', '(2) + log', '(3) + definition', '(4) log + v(P)', '(5) + v(L)', '(6) definition + values'];
+  var inputsRw = ['(1) score only', '(2) + log', '(3) + definition', '(4) log + v(P)', '(5) + all coalitions', '(6) definition + coalitions'];
+  var data = {
+    oc: [
+      [[.33,.35],[.48,.48],[.37,.41],[0,0]],
+      [[.29,.31],[.26,.39],[-.08,-.04],[.10,.09]],
+      [[.31,.31],[.07,.02],[-.12,-.09],[.07,.05]],
+      [[.17,.14],[.02,.02],[.12,.09],[-.27,-.23]],
+      [[.13,.10],[.02,.02],[.12,.09],[.03,.03]],
+      [[0,0],[.08,.07],[.02,.04],[0,0]]
+    ],
+    rw: [
+      [[.20,.25],[.23,.26],[.17,.21],[-.03,-.02]],
+      [[.20,.16],[.05,.08],[.13,.12],[.02,.03]],
+      [[.19,.16],[.06,.09],[.02,.01],[0,0]],
+      [[.04,.02],[.03,.03],[0,0],[-.25,-.26]],
+      [[.07,.09],[.01,.05],[0,.02],[-.01,.01]],
+      [[0,.01],[-.01,-.01],[0,0],[-.02,0]]
+    ]
+  };
+  var hm = { env: 'oc', alg: 0 };
+  function fmt(x) {
+    if (Math.abs(x) < .005) return '.00';
+    return (x > 0 ? '+' : '−') + Math.abs(x).toFixed(2).replace(/^0/, '');
+  }
+  function cellStyle(x) {
+    var a = Math.abs(x);
+    if (a < .10 - 1e-9) return { cls: 'fair', bg: '' };
+    var k = Math.min(1, (a - .05) / .45);           // .10 -> light, .50 -> strong
+    var pct = Math.round(22 + k * 55);
+    var hue = x > 0 ? 'var(--over)' : 'var(--under)';
+    return { cls: x > 0 ? 'over' : 'under', bg: 'color-mix(in srgb, ' + hue + ' ' + pct + '%, var(--surface))', strong: pct > 50 };
+  }
+  function drawHM() {
+    var t = document.getElementById('heatmap');
+    var rows = data[hm.env], labels = hm.env === 'oc' ? inputs : inputsRw;
+    var html = '<thead><tr><th class="rowh" style="color:var(--faint);font-size:12px;text-transform:uppercase;letter-spacing:.06em">Judge input</th>' +
+      personas.map(function (p) { return '<th>' + p + '</th>'; }).join('') + '</tr></thead><tbody>';
+    rows.forEach(function (r, i) {
+      html += '<tr' + (i === 5 ? ' class="best"' : '') + '><th class="rowh" scope="row">' + labels[i] + '</th>';
+      r.forEach(function (pair, j) {
+        var x = pair[hm.alg], st = cellStyle(x);
+        var style = st.bg ? ' style="background:' + st.bg + '' + '"' : '';
+        html += '<td class="' + st.cls + '"' + style + ' data-i="' + i + '" data-j="' + j + '" tabindex="0">' + fmt(x) + '</td>';
+      });
+      html += '</tr>';
+    });
+    t.innerHTML = html + '</tbody>';
+  }
+  [['hm-env', 'env'], ['hm-alg', 'alg']].forEach(function (pair) {
+    var g = document.getElementById(pair[0]);
+    g.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      press(g, b); hm[pair[1]] = pair[1] === 'alg' ? +b.dataset.v : b.dataset.v; drawHM();
+    });
+  });
+  drawHM();
+
+  // tooltip
+  var tip = document.getElementById('tip');
+  function showTip(td, x, y) {
+    var i = +td.dataset.i, j = +td.dataset.j;
+    var v = data[hm.env][i][j][hm.alg];
+    var verdict = Math.abs(v) < .10 ? 'fair' : (v > 0 ? 'overcredited' : 'undercredited');
+    var labels = hm.env === 'oc' ? inputs : inputsRw;
+    tip.innerHTML = '<b>' + personas[j] + '</b> &middot; ' + (hm.alg ? 'GRPO' : 'PPO') + ' &middot; ' + (hm.env === 'oc' ? 'Overcooked' : 'Warehouse') +
+      '<br>' + labels[i] + '<br>o &minus; s = <b>' + fmt(v) + '</b> (' + verdict + ')';
+    tip.style.left = Math.min(x + 14, window.innerWidth - 270) + 'px';
+    tip.style.top = (y + 14) + 'px';
+    tip.style.opacity = 1;
+  }
+  var tbl = document.getElementById('heatmap');
+  tbl.addEventListener('mousemove', function (e) { var td = e.target.closest('td'); if (td) showTip(td, e.clientX, e.clientY); else tip.style.opacity = 0; });
+  tbl.addEventListener('mouseleave', function () { tip.style.opacity = 0; });
+  tbl.addEventListener('focusin', function (e) { var td = e.target.closest('td'); if (!td) return; var r = td.getBoundingClientRect(); showTip(td, r.left, r.bottom); });
+  tbl.addEventListener('focusout', function () { tip.style.opacity = 0; });
+
+  // ---- one-game bar chart (paper Figure 1c) ----
+  (function () {
+    var vals = [.50, .50, .50, .20, .20, .10], s = .10;
+    var names = ['score', 'log', '+ def.', '+ v(P)', '+ v(L)', 'def. + values'];
+    var svg = document.getElementById('onegame'), NS = 'http://www.w3.org/2000/svg';
+    var L = 34, R = 392, T = 18, B = 190, H = B - T, W = (R - L) / vals.length;
+    function el(n, a, txt) { var e = document.createElementNS(NS, n); for (var k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; svg.appendChild(e); return e; }
+    [0, .25, .5].forEach(function (g) {
+      var y = B - g / .5 * H;
+      el('line', { x1: L, x2: R, y1: y, y2: y, class: 'ax', 'stroke-width': 1 });
+      el('text', { x: L - 6, y: y + 4, 'text-anchor': 'end' }, g.toFixed(2).replace(/^0/, ''));
+    });
+    vals.forEach(function (v, i) {
+      var miss = Math.abs(v - s) >= .10 - 1e-9;
+      var x = L + i * W + W * .22, w = W * .56, h = v / .5 * H, y = B - h;
+      var r = Math.min(4, h / 2);
+      var d = 'M' + x + ',' + B + 'V' + (y + r) + 'Q' + x + ',' + y + ' ' + (x + r) + ',' + y + 'H' + (x + w - r) + 'Q' + (x + w) + ',' + y + ' ' + (x + w) + ',' + (y + r) + 'V' + B + 'Z';
+      var p = el('path', { d: d, fill: miss ? 'var(--over)' : 'var(--fair)' });
+      var t = document.createElementNS(NS, 'title'); t.textContent = 'Input (' + (i + 1) + '): o = ' + v.toFixed(2) + (miss ? ', misses s' : ', matches s'); p.appendChild(t);
+      el('text', { x: x + w / 2, y: y - 6, 'text-anchor': 'middle', class: 'val' }, v.toFixed(2).replace(/^0/, ''));
+      el('text', { x: x + w / 2, y: B + 16, 'text-anchor': 'middle' }, '(' + (i + 1) + ')');
+      el('text', { x: x + w / 2, y: B + 31, 'text-anchor': 'middle', style: 'font-size:10.5px' }, names[i]);
+    });
+    var ys = B - s / .5 * H;
+    el('line', { x1: L, x2: R, y1: ys, y2: ys, stroke: 'var(--fg)', 'stroke-width': 1.5, 'stroke-dasharray': '5 4' });
+    el('text', { x: R + 6, y: ys + 4, 'text-anchor': 'start', class: 'val' }, 's = .10');
+  })();
+})();
+</script>
 </body>
 </html>
